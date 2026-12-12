@@ -138,9 +138,9 @@ def FIPS_runner(p_folder,header_row,start_year):
 
 #function to unpivot file with years along the x axis 
 def saipe_unpivot(file,metric_name,output_name): 
-    df = pd.read_csv(f"CleanData/{file}")
+    df = pd.read_csv(f"{file}")
     #drop year column that was added in previous step
-    df = df.drop(columns="Year")
+    #df = df.drop(columns="Year")
     #columns to maintain
     id_cols = ["state fips code", "county fips code", "name"]
     df = df.melt(id_vars=id_cols,var_name="date", value_name=metric_name)
@@ -148,20 +148,21 @@ def saipe_unpivot(file,metric_name,output_name):
     df["Year"] = df["date"].str.extract(r"(\d{4})").astype(int)
     #drop column with month name 
     df = df.drop(columns="date")
+    #create total column and set value to the wisconsin line 
+    df["total"] = df["Year"].map(df[df["name"] == "Wisconsin"].set_index("Year")[metric_name])
+    df = df[df["name"] != "Wisconsin"]
     df.to_csv(f"CleanData/combined/{output_name}_combined.csv", index=False) 
-    #move orginal file 
-    shutil.move(f"CleanData/{file}", f"CleanData/archive/{file}") 
-    
+
     return df 
 
 
 ### data pre-profiling functions (checks before multiple files of a single dataset before they are combined)
 #get list of filenames 
 def column_name_check(p_folder): 
-    folder_path = Path(f'prep/{p_folder}')
+    folder_path = Path(f'CleanData/{p_folder}')
     file_names = [f.name for f in folder_path.iterdir() if f.is_file() and f.name.endswith(".csv")]
     files = file_names[0:]
-    files.sort(reverse=True)
+    files.sort(reverse=False)
     
     #ignore column names to keep file, old error file, or old column name file 
     ignore = ['column_names_to_keep.csv','errors.csv','column_names.csv']
@@ -174,6 +175,9 @@ def column_name_check(p_folder):
         file_path = folder_path / file
         df = pd.read_csv(file_path, nrows=0)
         column_names[file] = df.columns.tolist()
+        # Export column names 
+        df_col= pd.DataFrame({'Column Names': column_names[file]})
+        #df_col.to_csv(folder_path / f"column_names{file}.csv", index=False)
         
     
     # Create a DataFrame of column names for each file
@@ -195,10 +199,10 @@ def column_name_check(p_folder):
         df_columns.to_csv(folder_path / "errors.csv", index=False)
         print(f"{p_folder} Differences found. Exported to errors.csv.")
     # Export column names for last file
-    df_last_file = pd.DataFrame({'Column Names': column_names[files[-1]]})
-    df_last_file.to_csv(folder_path / "column_names.csv", index=False)
+    #df_last_file = pd.DataFrame({'Column Names': column_names[files[-1]]})
+    #df_last_file.to_csv(folder_path / "column_names.csv", index=False)
     
-    return df_last_file
+    #return df_last_file
 
 #use csv file with column names to keep to clean up column names 
 def column_clean_up(p_folder,p_fileName): 
@@ -262,7 +266,7 @@ def final_staging (p_folder,p_fileName):
     df["year"] = df["year"].astype(int)
     # Filter year 2021 or greater and 2024 or less 
     #filtering year hear instead of at the orginal files incase I want to add more years later 
-    df = df[df["year"] >= 2021]
+    df = df[df["year"] >= 2018]
     df = df[df["year"] <= 2024]
     #remove empty county values 
     df = df[df["county"].notna()]
@@ -331,3 +335,9 @@ def combine_staging_files(p_folder):
 
     return df
 
+def column_list(df,export=False):
+    column_list = df.columns.tolist()
+    #export to df to use clean up function 
+    if export:
+        df = pd.DataFrame(column_list, columns=['column_name'])
+    return column_list
